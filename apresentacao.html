@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IoT: Rede LoRa para Envio de Imagens</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=IBM+Plex+Mono:wght@300;400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg-0: #050912;
+    --bg-1: #0a1322;
+    --bg-2: #0f1b2e;
+    --grid: rgba(0, 212, 255, 0.06);
+    --text: #e6f1ff;
+    --text-dim: #7a8aa3;
+    --accent: #00D4FF;
+    --accent-2: #FF6B35;
+    --line: rgba(0, 212, 255, 0.15);
+    --glow: 0 0 24px rgba(0, 212, 255, 0.35);
+    --glow-warm: 0 0 24px rgba(255, 107, 53, 0.35);
+  }
+
+  html, body {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    background: var(--bg-0);
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse at 20% 0%, rgba(0, 212, 255, 0.08), transparent 60%),
+      radial-gradient(ellipse at 80% 100%, rgba(255, 107, 53, 0.06), transparent 60%),
+      linear-gradient(160deg, var(--bg-0) 0%, var(--bg-1) 50%, var(--bg-0) 100%);
+    z-index: -2;
+  }
+
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 60px 60px;
+    mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
+    -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  /* ====== HUD ====== */
+  .hud {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    padding: 18px 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 100;
+    pointer-events: none;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .hud .brand { display: flex; align-items: center; gap: 10px; }
+  .hud .dot {
+    width: 8px; height: 8px;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: var(--glow);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  .hud .counter { color: var(--accent); }
+  .hud .counter span { color: var(--text-dim); }
+
+  /* ====== PROGRESS BAR ====== */
+  .progress {
+    position: fixed;
+    top: 0; left: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    box-shadow: var(--glow);
+    z-index: 200;
+    transition: width 0.4s cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  /* ====== SLIDE CONTAINER ====== */
+  .deck {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: 80px 100px 110px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    opacity: 0;
+    transform: translateY(20px);
+    transition: opacity 0.5s ease, transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .slide.active {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+
+  .slide.active .reveal {
+    animation: reveal 0.7s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+
+  .slide.active .reveal:nth-child(1) { animation-delay: 0.1s; }
+  .slide.active .reveal:nth-child(2) { animation-delay: 0.25s; }
+  .slide.active .reveal:nth-child(3) { animation-delay: 0.4s; }
+  .slide.active .reveal:nth-child(4) { animation-delay: 0.55s; }
+  .slide.active .reveal:nth-child(5) { animation-delay: 0.7s; }
+  .slide.active .reveal:nth-child(6) { animation-delay: 0.85s; }
+
+  @keyframes reveal {
+    from { opacity: 0; transform: translateY(24px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ====== TYPOGRAPHY ====== */
+  .eyebrow {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .eyebrow::before {
+    content: "";
+    width: 32px;
+    height: 1px;
+    background: var(--accent);
+    box-shadow: var(--glow);
+  }
+
+  h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(40px, 5.5vw, 78px);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin-bottom: 24px;
+  }
+
+  h2 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    font-size: clamp(28px, 3.4vw, 48px);
+    line-height: 1.1;
+    margin-bottom: 28px;
+    letter-spacing: -0.01em;
+  }
+
+  h2 .accent { color: var(--accent); }
+  h1 .accent { color: var(--accent-2); }
+
+  p, li {
+    font-size: clamp(16px, 1.4vw, 20px);
+    line-height: 1.6;
+    color: var(--text);
+    font-weight: 300;
+  }
+
+  .subtitle {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(14px, 1.2vw, 18px);
+    color: var(--text-dim);
+    margin-bottom: 16px;
+    letter-spacing: 0.05em;
+  }
+
+  ul {
+    list-style: none;
+    margin-top: 16px;
+  }
+
+  ul li {
+    padding-left: 28px;
+    margin-bottom: 14px;
+    position: relative;
+  }
+
+  ul li::before {
+    content: "▸";
+    position: absolute;
+    left: 0;
+    top: 2px;
+    color: var(--accent);
+    font-size: 1em;
+  }
+
+  strong { color: var(--accent); font-weight: 500; }
+  em { color: var(--accent-2); font-style: normal; font-weight: 500; }
+
+  /* ====== LAYOUTS ====== */
+  .slide-cover {
+    align-items: flex-start;
+    justify-content: center;
+  }
+
+  .slide-cover .meta {
+    margin-top: 48px;
+    display: flex;
+    gap: 60px;
+    flex-wrap: wrap;
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+  .slide-cover .meta div { color: var(--text-dim); }
+  .slide-cover .meta strong { display: block; color: var(--text); margin-top: 6px; font-weight: 400; font-size: 16px; letter-spacing: 0.05em; }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 60px;
+    align-items: start;
+  }
+
+  .grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 32px;
+    margin-top: 32px;
+  }
+
+  /* ====== CARDS / TERMINAL ====== */
+  .card {
+    background: rgba(15, 27, 46, 0.6);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 28px;
+    backdrop-filter: blur(8px);
+    position: relative;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    top: -1px; left: -1px;
+    width: 20px; height: 20px;
+    border-top: 1px solid var(--accent);
+    border-left: 1px solid var(--accent);
+  }
+  .card::after {
+    content: "";
+    position: absolute;
+    bottom: -1px; right: -1px;
+    width: 20px; height: 20px;
+    border-bottom: 1px solid var(--accent);
+    border-right: 1px solid var(--accent);
+  }
+
+  .card h3 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 18px;
+    color: var(--accent);
+    margin-bottom: 14px;
+    letter-spacing: 0.02em;
+  }
+  .card p { font-size: 15px; }
+
+  .card-warm h3 { color: var(--accent-2); }
+  .card-warm::before, .card-warm::after {
+    border-color: var(--accent-2);
+  }
+
+  /* ====== TABLE ====== */
+  .terminal-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: 'Space Mono', monospace;
+    font-size: 16px;
+    margin-top: 20px;
+    background: rgba(10, 19, 34, 0.7);
+    border: 1px solid var(--line);
+  }
+  .terminal-table th {
+    background: rgba(0, 212, 255, 0.08);
+    color: var(--accent);
+    padding: 14px 20px;
+    text-align: left;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-size: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .terminal-table td {
+    padding: 12px 20px;
+    border-bottom: 1px solid rgba(0, 212, 255, 0.06);
+    color: var(--text);
+  }
+  .terminal-table tr:last-child td { border-bottom: none; }
+  .terminal-table tr:hover td { background: rgba(0, 212, 255, 0.04); }
+  .terminal-table td.num { color: var(--accent-2); font-weight: 700; }
+
+  /* ====== CHART ====== */
+  .chart-wrap {
+    background: rgba(10, 19, 34, 0.5);
+    border: 1px solid var(--line);
+    padding: 24px;
+    border-radius: 4px;
+    height: 100%;
+    min-height: 360px;
+    position: relative;
+  }
+  .chart-wrap canvas { max-height: 360px; }
+
+  /* ====== FORMULA ====== */
+  .formula {
+    margin: 32px 0;
+    padding: 32px 40px;
+    background: rgba(10, 19, 34, 0.7);
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    box-shadow: 0 0 40px rgba(0, 212, 255, 0.15), inset 0 0 30px rgba(0, 212, 255, 0.04);
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(20px, 2.2vw, 32px);
+    text-align: center;
+    letter-spacing: 0.05em;
+    position: relative;
+  }
+  .formula::before, .formula::after {
+    content: "// ";
+    position: absolute;
+    color: var(--accent);
+    font-size: 14px;
+    top: 12px;
+    letter-spacing: 0.2em;
+  }
+  .formula::before { left: 16px; }
+  .formula::after { content: ""; }
+
+  .formula .var { color: var(--accent); }
+  .formula .num { color: var(--accent-2); }
+  .formula .op { color: var(--text-dim); margin: 0 8px; }
+
+  /* ====== PACKET DIAGRAM ====== */
+  .packet {
+    display: flex;
+    width: 100%;
+    margin-top: 24px;
+    font-family: 'Space Mono', monospace;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .packet .seg {
+    padding: 18px 14px;
+    text-align: center;
+    border-right: 1px solid var(--line);
+    background: rgba(10, 19, 34, 0.7);
+    flex: 1;
+    position: relative;
+  }
+  .packet .seg:last-child { border-right: none; }
+  .packet .seg .label {
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    display: block;
+    margin-bottom: 6px;
+  }
+  .packet .seg .size {
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .packet .seg.payload { background: rgba(255, 107, 53, 0.08); flex: 2.5; }
+  .packet .seg.payload .label { color: var(--accent-2); }
+
+  /* ====== BIG STAT ====== */
+  .big-stat {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(48px, 7vw, 96px);
+    font-weight: 900;
+    line-height: 1;
+    color: var(--accent-2);
+    margin: 12px 0;
+    text-shadow: var(--glow-warm);
+  }
+  .big-stat .unit {
+    font-size: 0.35em;
+    color: var(--text-dim);
+    margin-left: 8px;
+    letter-spacing: 0.1em;
+  }
+
+  /* ====== ARCHITECTURE DIAGRAM ====== */
+  .arch {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    margin-top: 32px;
+    flex-wrap: wrap;
+  }
+  .arch-node {
+    background: rgba(10, 19, 34, 0.7);
+    border: 1px solid var(--line);
+    padding: 20px 24px;
+    text-align: center;
+    font-family: 'Space Mono', monospace;
+    min-width: 140px;
+    border-radius: 4px;
+    position: relative;
+  }
+  .arch-node .icon {
+    font-size: 24px;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  .arch-node .name {
+    font-size: 14px;
+    color: var(--text);
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .arch-node .role {
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .arch-node.master { border-color: var(--accent-2); }
+  .arch-node.master .icon { color: var(--accent-2); }
+
+  .arch-link {
+    color: var(--accent);
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    text-align: center;
+    letter-spacing: 0.1em;
+  }
+  .arch-link .line {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    margin-bottom: 4px;
+  }
+
+  /* ====== COMPARISON BARS ====== */
+  .compare-row {
+    display: grid;
+    grid-template-columns: 80px 1fr 100px;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 16px;
+    font-family: 'Space Mono', monospace;
+  }
+  .compare-row .label {
+    color: var(--text);
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .compare-row .bar {
+    height: 8px;
+    background: rgba(0, 212, 255, 0.08);
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+  }
+  .compare-row .fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    box-shadow: var(--glow);
+    border-radius: 4px;
+    width: 0;
+    transition: width 1s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .slide.active .compare-row .fill { width: var(--w); }
+  .compare-row .val {
+    color: var(--accent);
+    font-size: 13px;
+    text-align: right;
+  }
+
+  /* ====== NAV CONTROLS ====== */
+  .controls {
+    position: fixed;
+    bottom: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    z-index: 100;
+    background: rgba(10, 19, 34, 0.8);
+    backdrop-filter: blur(12px);
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+  }
+  .ctrl-btn {
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--text);
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-family: 'Space Mono', monospace;
+    font-size: 18px;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ctrl-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: var(--glow);
+  }
+  .ctrl-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .ctrl-btn:disabled:hover { border-color: var(--line); color: var(--text); box-shadow: none; }
+
+  .dots {
+    display: flex;
+    gap: 6px;
+    padding: 0 12px;
+  }
+  .dot-nav {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--line);
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .dot-nav.active {
+    background: var(--accent);
+    box-shadow: var(--glow);
+    width: 24px;
+    border-radius: 4px;
+  }
+
+  /* ====== FOOTER ====== */
+  .foot {
+    position: fixed;
+    bottom: 28px;
+    right: 32px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    z-index: 90;
+  }
+
+  /* ====== KEYCAPS ====== */
+  .keycap {
+    display: inline-block;
+    padding: 3px 8px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    background: rgba(0, 212, 255, 0.05);
+    margin: 0 2px;
+  }
+
+  /* ====== COVER ANIMATION ====== */
+  .scan {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 100%;
+    background: linear-gradient(180deg, transparent 0%, rgba(0, 212, 255, 0.04) 50%, transparent 100%);
+    animation: scan 6s ease-in-out infinite;
+    pointer-events: none;
+  }
+  @keyframes scan {
+    0%, 100% { transform: translateY(-100%); }
+    50% { transform: translateY(100%); }
+  }
+
+  .cover-decoration {
+    position: absolute;
+    right: 80px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 320px;
+    height: 320px;
+    pointer-events: none;
+    opacity: 0.6;
+  }
+
+  .ring {
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--accent);
+    border-radius: 50%;
+    animation: ringPulse 3s ease-out infinite;
+    opacity: 0;
+  }
+  .ring:nth-child(2) { animation-delay: 1s; }
+  .ring:nth-child(3) { animation-delay: 2s; }
+  @keyframes ringPulse {
+    0% { transform: scale(0.3); opacity: 1; border-width: 2px; }
+    100% { transform: scale(1); opacity: 0; border-width: 0.5px; }
+  }
+
+  .core-dot {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 16px; height: 16px;
+    background: var(--accent-2);
+    border-radius: 50%;
+    box-shadow: 0 0 40px var(--accent-2), 0 0 80px var(--accent-2);
+  }
+
+  /* ====== UTILS ====== */
+  .mt-2 { margin-top: 16px; }
+  .mt-4 { margin-top: 32px; }
+  .center { text-align: center; }
+
+  /* ====== RESPONSIVE ====== */
+  @media (max-width: 1100px) {
+    .slide { padding: 70px 48px 100px; }
+    .grid-2 { gap: 32px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="progress" id="progress"></div>
+
+<div class="hud">
+  <div class="brand"><span class="dot"></span><span>LORA // IMAGE TRANSMISSION</span></div>
+  <div class="counter">SLIDE <span id="cur">01</span> / <span id="total">13</span></div>
+</div>
+
+<div class="deck" id="deck">
+
+  <!-- SLIDE 1: COVER -->
+  <section class="slide slide-cover active">
+    <div class="scan"></div>
+    <div class="cover-decoration">
+      <div class="ring"></div>
+      <div class="ring"></div>
+      <div class="ring"></div>
+      <div class="core-dot"></div>
+    </div>
+    <div class="reveal eyebrow">Latinoware 2022 // UNIOESTE</div>
+    <h1 class="reveal">IoT: <span class="accent">Rede LoRa</span><br>para Envio de Imagens</h1>
+    <p class="reveal subtitle">Como transmitir imagens em uma rede projetada para mensagens minúsculas</p>
+    <div class="reveal meta">
+      <div>Apresentadores<strong>Fellipe Tomasella &nbsp;//&nbsp; Vitor Linsbinski</strong></div>
+      <div>Curso<strong>Sistemas de Informação</strong></div>
+      <div>Duração<strong>~12 minutos</strong></div>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: LoRa e LPWAN -->
+  <section class="slide">
+    <div class="reveal eyebrow">01 // Fundamentos</div>
+    <h2 class="reveal">O que é <span class="accent">LoRa</span> e <span class="accent">LPWAN</span>?</h2>
+    <div class="grid-2 mt-2">
+      <div class="reveal">
+        <ul>
+          <li><strong>LPWAN</strong> — Low Power Wide Area Network. Redes feitas para sensores que precisam de muito alcance e quase nada de energia.</li>
+          <li><strong>LoRa</strong> — Long Range. Tecnologia de camada física, criada pela Semtech.</li>
+          <li>Usa <strong>Chirp Spread Spectrum (CSS)</strong>: técnica de origem militar, hoje aberta para uso comercial.</li>
+          <li>Alcance de até <em>15 km</em> em áreas rurais. Bateria com vida útil <em>média de 10 anos</em>.</li>
+        </ul>
+      </div>
+      <div class="reveal">
+        <div class="card">
+          <h3>Distância vs. Banda</h3>
+          <div class="compare-row" style="--w: 95%;"><span class="label">LoRa</span><div class="bar"><div class="fill"></div></div><span class="val">~15 km</span></div>
+          <div class="compare-row" style="--w: 28%;"><span class="label">4G</span><div class="bar"><div class="fill"></div></div><span class="val">~5 km</span></div>
+          <div class="compare-row" style="--w: 4%;"><span class="label">Wi-Fi</span><div class="bar"><div class="fill"></div></div><span class="val">~100 m</span></div>
+          <p class="mt-2" style="color: var(--text-dim); font-size: 13px;">// LoRa vence em alcance, perde em velocidade — troca consciente</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: O que é IoT -->
+  <section class="slide">
+    <div class="reveal eyebrow">02 // Conceito</div>
+    <h2 class="reveal">O que é <span class="accent">IoT</span>?</h2>
+    <p class="reveal subtitle">Termo cunhado por <em>Kevin Ashton</em> em 1999. A ideia: dar voz às coisas — conectá-las à internet para troca de dados.</p>
+
+    <div class="grid-3 reveal">
+      <div class="card">
+        <h3>① Percepção</h3>
+        <p>Sensores e atuadores capturam o mundo físico: temperatura, umidade, pH do solo, gás SO₂, presença, movimento.</p>
+      </div>
+      <div class="card">
+        <h3>② Comunicação</h3>
+        <p>Camada de rede transporta os dados. Aqui entram tecnologias como <strong>LoRa</strong>, Wi-Fi, Zigbee, 4G, NB-IoT.</p>
+      </div>
+      <div class="card">
+        <h3>③ Aplicação</h3>
+        <p>Software interpreta os dados e gera valor: dashboards, alertas, automação, decisões.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: Problema -->
+  <section class="slide">
+    <div class="reveal eyebrow">03 // O Problema</div>
+    <h2 class="reveal">As <span class="accent">limitações</span> do LoRa</h2>
+    <div class="grid-2 mt-2">
+      <div class="reveal">
+        <ul>
+          <li><strong>Baixa taxa de transferência</strong> — feito para mensagens curtas, não para streaming.</li>
+          <li><strong>Canal half-duplex</strong> — só um lado fala por vez, igual rádio walkie-talkie.</li>
+          <li><strong>Payload máximo: 231 bytes</strong> por mensagem.</li>
+          <li>Uma imagem JPEG tem <em>milhares</em> de bytes. Como enviar?</li>
+        </ul>
+      </div>
+      <div class="reveal">
+        <div class="card card-warm center">
+          <p class="subtitle" style="margin-bottom:0;">Payload máximo</p>
+          <div class="big-stat">231<span class="unit">bytes</span></div>
+          <p style="font-size: 14px; color: var(--text-dim);">Uma foto típica tem ~50.000 bytes.<br>O desafio: <em>fragmentar e remontar</em>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: Hardware -->
+  <section class="slide">
+    <div class="reveal eyebrow">04 // Hardware</div>
+    <h2 class="reveal">As <span class="accent">peças</span> do projeto</h2>
+    <div class="grid-3 reveal mt-2">
+      <div class="card">
+        <h3>LoRaMESH</h3>
+        <p>Módulo homologado pela <strong>ANATEL</strong>. Acessa a camada física LoRa com parâmetros ajustáveis: Spreading Factor, Coding Rate, banda até 500 kHz. Possui 2 interfaces UART.</p>
+      </div>
+      <div class="card">
+        <h3>ESP32</h3>
+        <p>Microcontrolador com Wi-Fi integrado. Atua como <em>receptor</em>: recebe os fragmentos LoRa, remonta a imagem e a expõe num servidor web.</p>
+      </div>
+      <div class="card card-warm">
+        <h3>ESP32-CAM</h3>
+        <p>Versão com câmera embutida. Atua como <em>transmissor</em>: captura a foto, fragmenta em pacotes de 231 bytes e envia via LoRa.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: Algoritmos -->
+  <section class="slide">
+    <div class="reveal eyebrow">05 // Algoritmos</div>
+    <h2 class="reveal">Como garantir <span class="accent">integridade</span> e <span class="accent">ordem</span>?</h2>
+    <div class="grid-2 mt-2">
+      <div class="reveal card">
+        <h3>CRC — Cyclic Redundancy Check</h3>
+        <p>Detecta erros na transmissão. O transmissor calcula um código a partir do conteúdo e o anexa. O receptor recalcula e compara.</p>
+        <p class="mt-2" style="font-family:'Space Mono', monospace; font-size: 13px; color: var(--text-dim);">
+          // 16 bits<br>
+          // polinômio: <span style="color: var(--accent);">A001₁₆</span><br>
+          // valor inicial: <span style="color: var(--accent);">C181₁₆</span>
+        </p>
+      </div>
+      <div class="reveal card card-warm">
+        <h3>Stop and Wait</h3>
+        <p>Controle de fluxo simples e robusto. Transmissor manda um quadro → espera o <em>ACK</em> → só então envia o próximo. Se o ACK não chegar no timeout, reenvia.</p>
+        <p class="mt-2" style="font-family:'Space Mono', monospace; font-size: 13px; color: var(--text-dim);">
+          // perfeito para canal half-duplex<br>
+          // simples de implementar<br>
+          // confiável mesmo com perda
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 7: Arquitetura -->
+  <section class="slide">
+    <div class="reveal eyebrow">06 // Arquitetura</div>
+    <h2 class="reveal">A <span class="accent">topologia</span> da solução</h2>
+    <p class="reveal subtitle">Rede em estrela: 1 master coordenando N câmeras. O master fala com o mundo via Wi-Fi.</p>
+
+    <div class="reveal arch">
+      <div class="arch-node">
+        <div class="icon">◉</div>
+        <div class="name">ESP32-CAM #1</div>
+        <div class="role">SLAVE</div>
+      </div>
+      <div class="arch-link"><div class="line"></div>LoRa</div>
+      <div class="arch-node master">
+        <div class="icon">★</div>
+        <div class="name">ESP32</div>
+        <div class="role">MASTER</div>
+      </div>
+      <div class="arch-link"><div class="line"></div>Wi-Fi</div>
+      <div class="arch-node">
+        <div class="icon">▣</div>
+        <div class="name">Servidor Web</div>
+        <div class="role">CLIENT</div>
+      </div>
+    </div>
+
+    <div class="grid-2 reveal mt-4">
+      <div class="card">
+        <h3>Modos do sender</h3>
+        <p><strong>① Contínuo</strong> — envia imagens sem parar.<br><strong>② Sob demanda</strong> — espera ser acionado.</p>
+      </div>
+      <div class="card">
+        <h3>Endpoints REST</h3>
+        <p style="font-family:'Space Mono', monospace; font-size: 14px;"><span style="color: var(--accent);">GET</span> /lora_img → retorna JPEG<br><span style="color: var(--accent);">GET</span> /req_img/{id} → solicita foto</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 8: Formato Mensagens -->
+  <section class="slide">
+    <div class="reveal eyebrow">07 // Protocolo</div>
+    <h2 class="reveal">A <span class="accent">anatomia</span> de uma mensagem</h2>
+    <p class="reveal subtitle">Quadro LoRa completo:</p>
+
+    <div class="reveal packet">
+      <div class="seg"><span class="label">ID</span><span class="size">2 bytes</span></div>
+      <div class="seg"><span class="label">Command</span><span class="size">1 byte</span></div>
+      <div class="seg payload"><span class="label">Payload</span><span class="size">1 – 231 bytes</span></div>
+      <div class="seg"><span class="label">CRC</span><span class="size">2 bytes</span></div>
+    </div>
+
+    <p class="reveal subtitle mt-4">Dentro do payload, estrutura customizada para fragmentação:</p>
+
+    <div class="reveal packet">
+      <div class="seg"><span class="label">Type</span><span class="size">1 byte</span></div>
+      <div class="seg"><span class="label">ID</span><span class="size">1 byte</span></div>
+      <div class="seg"><span class="label">Part</span><span class="size">1 byte</span></div>
+      <div class="seg"><span class="label">Total</span><span class="size">1 byte</span></div>
+      <div class="seg payload"><span class="label">Message</span><span class="size">1 – 227 bytes</span></div>
+    </div>
+
+    <p class="reveal mt-4" style="color: var(--text-dim); font-size: 15px;">// O ACK usa um <strong>type</strong> diferente e carrega o número da parte confirmada — o receptor sabe exatamente qual fragmento chegou íntegro.</p>
+  </section>
+
+  <!-- SLIDE 9: Resolução x Tamanho -->
+  <section class="slide">
+    <div class="reveal eyebrow">08 // Resultados — Resolução</div>
+    <h2 class="reveal">Tamanho do arquivo por <span class="accent">resolução</span></h2>
+    <div class="grid-2 mt-2" style="align-items: stretch;">
+      <div class="reveal">
+        <table class="terminal-table">
+          <thead><tr><th>Resolução (px)</th><th>Tamanho (bytes)</th></tr></thead>
+          <tbody>
+            <tr><td>640 × 480</td><td class="num">73.260</td></tr>
+            <tr><td>480 × 320</td><td class="num">39.139</td></tr>
+            <tr><td>320 × 240</td><td class="num">23.510</td></tr>
+            <tr><td>240 × 176</td><td class="num">14.242</td></tr>
+            <tr><td>176 × 144</td><td class="num">9.147</td></tr>
+          </tbody>
+        </table>
+        <p class="mt-2" style="font-size: 14px; color: var(--text-dim);">// Reduzir resolução é a primeira alavanca — cada degrau corta o tamanho quase pela metade.</p>
+      </div>
+      <div class="reveal">
+        <div class="chart-wrap"><canvas id="chartRes"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 10: Qualidade JPEG -->
+  <section class="slide">
+    <div class="reveal eyebrow">09 // Resultados — Compressão</div>
+    <h2 class="reveal">Tamanho do arquivo por <span class="accent">qualidade JPEG</span></h2>
+    <div class="grid-2 mt-2" style="align-items: stretch;">
+      <div class="reveal">
+        <table class="terminal-table">
+          <thead><tr><th>Qualidade (0–63)</th><th>Tamanho (bytes)</th></tr></thead>
+          <tbody>
+            <tr><td>0 (máxima)</td><td class="num">39.139</td></tr>
+            <tr><td>10</td><td class="num">8.456</td></tr>
+            <tr><td>20</td><td class="num">6.371</td></tr>
+            <tr><td>30</td><td class="num">5.613</td></tr>
+            <tr><td>63 (mínima)</td><td class="num">4.616</td></tr>
+          </tbody>
+        </table>
+        <p class="mt-2" style="font-size: 14px; color: var(--text-dim);">// Compressão JPEG é a segunda alavanca — entre 0 e 10 a queda é dramática, depois estabiliza.</p>
+      </div>
+      <div class="reveal">
+        <div class="chart-wrap"><canvas id="chartQual"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 11: Cálculo do tempo -->
+  <section class="slide">
+    <div class="reveal eyebrow">10 // Performance</div>
+    <h2 class="reveal">Quanto tempo para enviar uma foto?</h2>
+    <p class="reveal subtitle">Cada troca de quadro no Stop-and-Wait gasta ~2 segundos (envio + ACK).</p>
+
+    <div class="reveal formula">
+      <span class="var">tempo</span><span class="op">=</span><span class="num">2</span><span class="op">×</span><span class="op">⌈</span><span class="var">tamanho_imagem</span><span class="op">/</span><span class="num">227</span><span class="op">⌉</span>
+    </div>
+
+    <div class="reveal card" style="margin-top: 32px;">
+      <h3>Exemplo prático</h3>
+      <p style="font-size: 17px;">Imagem comprimida com <strong>6.810 bytes</strong> → 6.810 ÷ 227 = <strong>30 fragmentos</strong></p>
+      <p style="font-size: 17px;">30 × 2s = <em>60 segundos</em> para enviar uma foto inteira.</p>
+      <p class="mt-2" style="color: var(--text-dim); font-size: 14px;">// Não é streaming — é monitoramento. Uma foto por minuto é mais que suficiente para vigilância rural, contagem de animais ou checagem periódica.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 12: Conclusão -->
+  <section class="slide">
+    <div class="reveal eyebrow">11 // Conclusão</div>
+    <h2 class="reveal">O que <span class="accent">aprendemos</span></h2>
+    <div class="grid-2 mt-2">
+      <div class="reveal">
+        <ul>
+          <li>É <strong>viável</strong> transmitir imagens via LoRa, mesmo com payload de 231 bytes.</li>
+          <li>O segredo é combinar <em>fragmentação</em>, <em>compressão JPEG agressiva</em> e <em>controle de fluxo confiável</em>.</li>
+          <li>Conteúdo maior que o payload nativo deixa de ser barreira para aplicações IoT.</li>
+        </ul>
+      </div>
+      <div class="reveal">
+        <div class="card card-warm">
+          <h3>Trabalhos futuros</h3>
+          <ul style="margin-top: 8px;">
+            <li>Biblioteca genérica compatível com outros chips LoRa, não só o LoRaMESH.</li>
+            <li>Envio de outros tipos de arquivos binários (áudio curto, firmware OTA).</li>
+            <li>Otimização do tempo de transmissão com janelas deslizantes.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 13: Perguntas -->
+  <section class="slide slide-cover">
+    <div class="scan"></div>
+    <div class="cover-decoration">
+      <div class="ring"></div>
+      <div class="ring"></div>
+      <div class="ring"></div>
+      <div class="core-dot"></div>
+    </div>
+    <div class="reveal eyebrow">Fim da apresentação</div>
+    <h1 class="reveal">Obrigado.<br><span class="accent">Perguntas?</span></h1>
+    <p class="reveal subtitle">Estamos abertos a dúvidas, críticas e sugestões.</p>
+    <div class="reveal meta">
+      <div>Apresentadores<strong>Fellipe Tomasella &nbsp;//&nbsp; Vitor Linsbinski</strong></div>
+      <div>Curso<strong>Sistemas de Informação</strong></div>
+    </div>
+  </section>
+
+</div>
+
+<div class="controls">
+  <button class="ctrl-btn" id="prev" title="Anterior (←)">◀</button>
+  <div class="dots" id="dots"></div>
+  <button class="ctrl-btn" id="next" title="Próximo (→)">▶</button>
+  <button class="ctrl-btn" id="fs" title="Tela cheia (F)">⛶</button>
+</div>
+
+<div class="foot">
+  <span class="keycap">←</span> <span class="keycap">→</span> navegar &nbsp;•&nbsp; <span class="keycap">F</span> fullscreen
+</div>
+
+<script>
+(() => {
+  const slides = document.querySelectorAll('.slide');
+  const total = slides.length;
+  let current = 0;
+
+  const elCur = document.getElementById('cur');
+  const elTotal = document.getElementById('total');
+  const elProgress = document.getElementById('progress');
+  const elPrev = document.getElementById('prev');
+  const elNext = document.getElementById('next');
+  const elFs = document.getElementById('fs');
+  const elDots = document.getElementById('dots');
+
+  elTotal.textContent = String(total).padStart(2, '0');
+
+  // build dots
+  for (let i = 0; i < total; i++) {
+    const d = document.createElement('div');
+    d.className = 'dot-nav';
+    d.addEventListener('click', () => goTo(i));
+    elDots.appendChild(d);
+  }
+  const dotEls = elDots.querySelectorAll('.dot-nav');
+
+  function render() {
+    slides.forEach((s, i) => s.classList.toggle('active', i === current));
+    dotEls.forEach((d, i) => d.classList.toggle('active', i === current));
+    elCur.textContent = String(current + 1).padStart(2, '0');
+    elProgress.style.width = ((current + 1) / total * 100) + '%';
+    elPrev.disabled = current === 0;
+    elNext.disabled = current === total - 1;
+  }
+
+  function goTo(i) {
+    if (i < 0 || i >= total) return;
+    current = i;
+    render();
+  }
+
+  elPrev.addEventListener('click', () => goTo(current - 1));
+  elNext.addEventListener('click', () => goTo(current + 1));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); goTo(current + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goTo(current - 1); }
+    else if (e.key === 'Home') { goTo(0); }
+    else if (e.key === 'End') { goTo(total - 1); }
+    else if (e.key === 'f' || e.key === 'F') { toggleFs(); }
+  });
+
+  function toggleFs() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.();
+    } else {
+      document.exitFullscreen?.();
+    }
+  }
+  elFs.addEventListener('click', toggleFs);
+
+  render();
+
+  // ====== CHARTS ======
+  const chartCommon = {
+    color: '#7a8aa3',
+    grid: 'rgba(0, 212, 255, 0.08)',
+    accent: '#00D4FF',
+    warm: '#FF6B35'
+  };
+
+  Chart.defaults.color = chartCommon.color;
+  Chart.defaults.font.family = "'IBM Plex Mono', monospace";
+  Chart.defaults.font.size = 12;
+
+  // Resolution chart
+  const ctxRes = document.getElementById('chartRes');
+  if (ctxRes) {
+    new Chart(ctxRes, {
+      type: 'bar',
+      data: {
+        labels: ['640×480', '480×320', '320×240', '240×176', '176×144'],
+        datasets: [{
+          label: 'Tamanho (bytes)',
+          data: [73260, 39139, 23510, 14242, 9147],
+          backgroundColor: 'rgba(0, 212, 255, 0.4)',
+          borderColor: chartCommon.accent,
+          borderWidth: 1.5,
+          borderRadius: 2,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: 'rgba(10, 19, 34, 0.95)',
+            borderColor: chartCommon.accent,
+            borderWidth: 1,
+            titleColor: chartCommon.accent,
+            bodyColor: '#e6f1ff',
+            padding: 12,
+            displayColors: false,
+          }
+        },
+        scales: {
+          y: {
+            grid: { color: chartCommon.grid },
+            ticks: { callback: v => (v/1000) + 'k' }
+          },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  // Quality chart
+  const ctxQual = document.getElementById('chartQual');
+  if (ctxQual) {
+    new Chart(ctxQual, {
+      type: 'line',
+      data: {
+        labels: ['0', '10', '20', '30', '63'],
+        datasets: [{
+          label: 'Tamanho (bytes)',
+          data: [39139, 8456, 6371, 5613, 4616],
+          borderColor: chartCommon.warm,
+          backgroundColor: 'rgba(255, 107, 53, 0.15)',
+          borderWidth: 2,
+          tension: 0.35,
+          fill: true,
+          pointBackgroundColor: chartCommon.warm,
+          pointBorderColor: '#050912',
+          pointBorderWidth: 2,
+          pointRadius: 6,
+          pointHoverRadius: 9,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: 'rgba(10, 19, 34, 0.95)',
+            borderColor: chartCommon.warm,
+            borderWidth: 1,
+            titleColor: chartCommon.warm,
+            bodyColor: '#e6f1ff',
+            padding: 12,
+            displayColors: false,
+          }
+        },
+        scales: {
+          y: {
+            grid: { color: chartCommon.grid },
+            ticks: { callback: v => (v/1000).toFixed(0) + 'k' }
+          },
+          x: {
+            grid: { display: false },
+            title: { display: true, text: 'Qualidade (menor = mais comprimido)', color: chartCommon.color }
+          }
+        }
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>

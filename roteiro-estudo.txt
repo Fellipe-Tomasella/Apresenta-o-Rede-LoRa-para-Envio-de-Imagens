@@ -1,0 +1,409 @@
+========================================================================
+ ROTEIRO DE ESTUDO — APRESENTACAO IoT: REDE LoRa PARA ENVIO DE IMAGENS
+ Artigo: Latinoware 2022 - UNIOESTE
+ Duracao alvo: 10 a 15 minutos
+ Apresentadores: A1 = Fellipe Tomasella   A2 = Vitor Linsbinski
+========================================================================
+
+INSTRUCOES GERAIS
+-----------------
+- Fale como se estivesse explicando para um amigo da sala. Nada de
+  decorar pedacos do artigo. Se errar uma palavra, segue o jogo.
+- Sempre olhe para a turma, nao para o slide. O slide eh apoio visual.
+- Use as setas do teclado pra avancar. Tecla F = tela cheia.
+- Se travar numa duvida, devolva pro outro apresentador: "boa pergunta,
+  o Vitor (ou o Fellipe) sabe explicar melhor essa parte".
+- Antes de comecar, abra o arquivo apresentacao.html no navegador e
+  aperte F pra entrar em tela cheia.
+
+DIVISAO DE FALA (sugestao)
+--------------------------
+Fellipe: slides 1, 2, 4, 6, 8, 10, 12
+Vitor:   slides 1 (apresenta os dois), 3, 5, 7, 9, 11, 13
+Slide 1 e 13 os dois falam juntos.
+
+------------------------------------------------------------------------
+ SLIDE 01 - CAPA                                            ~30 segundos
+------------------------------------------------------------------------
+[Fellipe + Vitor falam juntos]
+
+Fellipe: "Boa tarde pessoal. A gente vai apresentar hoje um artigo do
+     Latinoware 2022, da UNIOESTE, sobre uma coisa que parece
+     impossivel: enviar imagens por uma rede que so aceita mensagens
+     de 231 bytes."
+
+Vitor: "Antes do pessoal achar que isso eh impossivel, sim, eh possivel.
+     Pega 1 minuto por foto, mas funciona. A gente vai mostrar como."
+
+Dica de transicao: "Comecando do basico, o que eh LoRa?"
+
+------------------------------------------------------------------------
+ SLIDE 02 - O QUE EH LoRa E LPWAN                          ~60 segundos
+------------------------------------------------------------------------
+[Fellipe fala]
+
+Pontos pra cobrir, com suas palavras:
+
+- "LPWAN eh um nome de categoria: redes de longa distancia e baixo
+   consumo. Pensa naquele sensor de tanque de combustivel no meio do
+   nada, que precisa funcionar 10 anos sem trocar pilha. Eh esse o
+   problema que LPWAN resolve."
+
+- "LoRa eh uma das tecnologias dessa categoria. Foi criada pela
+   Semtech. Ela trabalha na camada fisica, ou seja, ela cuida do
+   sinal de radio em si - como o sinal viaja pelo ar."
+
+- "Ela usa uma tecnica chamada Chirp Spread Spectrum, ou CSS. Curiosidade:
+   essa tecnica veio do meio militar, foi adaptada pra uso comercial."
+
+- "Alcance: ate 15 km na zona rural. Bateria: em media 10 anos."
+
+Apontar para o grafico de comparacao:
+- "Olhando aqui do lado: LoRa ganha em distancia. Mas em banda larga
+   ela perde feio pro Wi-Fi e pro 4G. Eh uma troca consciente."
+
+Transicao: "E onde isso eh usado? Em IoT, que eh o proximo slide."
+
+------------------------------------------------------------------------
+ SLIDE 03 - O QUE EH IoT                                   ~60 segundos
+------------------------------------------------------------------------
+[Vitor fala]
+
+- "IoT, Internet of Things, eh um termo de 1999 cunhado por um cara
+   chamado Kevin Ashton. A ideia eh simples: conectar coisas a
+   internet. Nao so computadores e celulares, mas geladeira, sensor
+   de solo, camera de seguranca, contador de animais."
+
+- "A maioria dos sistemas IoT funciona em 3 camadas:"
+
+  - Percepcao: sao os sensores. Temperatura, umidade, pH do solo,
+    SO2 (que eh um gas), presenca, movimento.
+  - Comunicacao: eh como esses sensores conversam. Wi-Fi, 4G, Zigbee,
+    e a estrela do dia, LoRa.
+  - Aplicacao: eh o software que recebe os dados e faz algo util.
+    Dashboard, alerta, ou aciona algum atuador.
+
+- "No projeto do artigo, a gente vai mexer na camada de comunicacao
+   - vai usar LoRa pra mandar dados que normalmente nao caberiam."
+
+Transicao: "Mas tem um problema. LoRa nao foi feita pra mandar imagem."
+
+------------------------------------------------------------------------
+ SLIDE 04 - O PROBLEMA                                     ~75 segundos
+------------------------------------------------------------------------
+[Fellipe fala]
+
+- "LoRa tem 3 limitacoes que pesam aqui:"
+
+  1. "Baixa taxa de transferencia. Ela foi projetada pra mandar
+      sensor lendo 22 graus, nao pra mandar video do YouTube."
+
+  2. "Canal half-duplex. Igual radio walkie-talkie: ou um fala, ou
+      outro fala. Nao da pra falar ao mesmo tempo."
+
+  3. "Payload maximo de 231 bytes por mensagem."
+
+- Apontar pro numero grande na tela:
+  "231 bytes. Isso eh quase nada. Uma foto JPEG comum tem entre
+   10 e 70 MIL bytes. Ai voce ja entende o tamanho do problema."
+
+- "A solucao do artigo eh basicamente: vamos quebrar a imagem em
+   pedacos pequenos, mandar um por vez, e remontar do outro lado."
+
+Transicao: "Mas pra fazer isso, precisa do hardware certo."
+
+------------------------------------------------------------------------
+ SLIDE 05 - HARDWARE                                       ~60 segundos
+------------------------------------------------------------------------
+[Vitor fala]
+
+Tres componentes, um card cada:
+
+- "LoRaMESH eh o modulo de radio. Ele eh homologado pela Anatel, o
+   que importa porque significa que voce pode usar legalmente no
+   Brasil. Ele expoe parametros tipo Spreading Factor, Coding Rate,
+   banda ate 500 kHz - parametros que afetam alcance versus velocidade.
+   E tem 2 interfaces UART pra falar com o microcontrolador."
+
+- "ESP32 - microcontrolador conhecido, baratinho, com Wi-Fi
+   integrado. Esse eh o receptor: ele recebe os pedacos de imagem
+   via LoRa, remonta, e disponibiliza num servidor web."
+
+- "ESP32-CAM - a mesma placa, mas com uma camera embutida. Esse eh
+   o transmissor: tira a foto, fragmenta em pacotes de 231 bytes, e
+   manda."
+
+Transicao: "Agora, mandar 'pedacos' eh facil falar. Mas e se um
+            pedaco se perder no caminho?"
+
+------------------------------------------------------------------------
+ SLIDE 06 - ALGORITMOS                                     ~75 segundos
+------------------------------------------------------------------------
+[Fellipe fala]
+
+- "Pra resolver isso, o artigo usa dois algoritmos classicos:"
+
+- CRC (Cyclic Redundancy Check):
+  "O CRC eh uma especie de assinatura matematica do conteudo. O
+   transmissor calcula um numero a partir dos bytes da mensagem e
+   manda esse numero junto. Do outro lado, o receptor recalcula e
+   compara. Se bater, a mensagem chegou intacta. Se nao bater,
+   alguma coisa corrompeu no caminho."
+  "Detalhe tecnico: 16 bits, polinomio A001 em hexa, valor inicial
+   C181. Voces nao precisam decorar isso, mas se cair em prova...
+   pelo menos viram."
+
+- Stop and Wait:
+  "Eh o controle de fluxo. Funciona assim: manda um pedaco, espera
+   o ACK (que eh um aviso de 'recebi, ta tudo certo'), so depois
+   manda o proximo. Se o ACK nao chegar num certo tempo, o
+   transmissor assume que perdeu e reenvia."
+  "Por que esse e nao outro? Porque o canal eh half-duplex. Nao
+   adianta mandar varios pacotes em paralelo se o canal so deixa um
+   falar por vez. Stop and Wait combina perfeitamente."
+
+Transicao: "Beleza. Hardware, algoritmos. Como tudo se conecta?"
+
+------------------------------------------------------------------------
+ SLIDE 07 - ARQUITETURA                                    ~70 segundos
+------------------------------------------------------------------------
+[Vitor fala]
+
+- Apontar pro diagrama:
+  "A rede eh em estrela. Tem 1 master, que eh o ESP32 sem camera,
+   e N slaves, que sao os ESP32-CAM. O master coordena tudo."
+
+- "O master se comunica com os slaves via LoRa. E com o mundo
+   externo, com o usuario, ele fala via Wi-Fi - virou um servidor
+   web normal."
+
+- "O sender, ou seja, o ESP32-CAM, pode operar em dois modos:"
+  - Continuo: fica mandando foto atras de foto, util pra
+    monitoramento.
+  - Sob demanda: so manda quando alguem pede.
+
+- "E o servidor web expoe dois endpoints REST. O GET /lora_img
+   retorna a ultima imagem que chegou. O GET /req_img/{id} dispara
+   um pedido pra uma camera especifica tirar uma nova foto."
+
+Transicao: "E como sao essas mensagens trocadas la dentro?"
+
+------------------------------------------------------------------------
+ SLIDE 08 - FORMATO DAS MENSAGENS                          ~75 segundos
+------------------------------------------------------------------------
+[Fellipe fala]
+
+- "Toda mensagem LoRa tem 4 campos: ID com 2 bytes pra identificar o
+   destinatario, Command com 1 byte pra tipo de operacao, o Payload
+   que vai de 1 ate 231 bytes, e o CRC com 2 bytes la no final pra
+   verificacao."
+
+- "Dentro do payload, o pessoal do artigo definiu uma estrutura
+   propria pra resolver a fragmentacao:"
+
+  - Type: 1 byte, diz se eh dado ou ACK.
+  - ID: 1 byte, qual imagem esta sendo enviada.
+  - Part: 1 byte, qual fragmento dessa imagem eh esse.
+  - Total: 1 byte, quantos fragmentos a imagem inteira tem.
+  - Message: o conteudo de fato, ate 227 bytes.
+
+- "Por que 227 e nao 231? Porque os outros 4 bytes do payload sao
+   os campos de controle: type, id, part, total."
+
+- "Quando o receptor confirma um fragmento, ele manda de volta um
+   ACK com um type diferente e o numero do part que foi confirmado.
+   Ai o transmissor sabe exatamente o que chegou."
+
+Transicao: "Bom, ate aqui foi teoria. Quanto isso comprime na pratica?"
+
+------------------------------------------------------------------------
+ SLIDE 09 - RESULTADOS: RESOLUCAO                          ~60 segundos
+------------------------------------------------------------------------
+[Vitor fala]
+
+- "Essa tabela mostra o tamanho do JPEG variando so a resolucao,
+   sem mudar a qualidade."
+
+- "640 por 480 - um VGA classico - da 73 mil bytes."
+
+- "Cai pra 480 por 320: ja vai pra 39 mil. Quase metade."
+
+- "320 por 240: 23 mil. Caiu de novo."
+
+- "176 por 144 - bem pequenininho, tamanho de thumbnail - 9 mil
+   bytes. Quase 8 vezes menor que o original."
+
+- Apontar pro grafico de barras:
+  "O grafico mostra essa queda. Ela nao eh linear, eh quase
+   exponencial. Cada reducao de resolucao corta o tamanho quase
+   pela metade."
+
+- "Lição: pra enviar via LoRa, abaixar a resolucao eh a primeira
+   alavanca obvia."
+
+Transicao: "Mas tem uma segunda alavanca: a qualidade JPEG."
+
+------------------------------------------------------------------------
+ SLIDE 10 - RESULTADOS: QUALIDADE JPEG                     ~60 segundos
+------------------------------------------------------------------------
+[Fellipe fala]
+
+- "Aqui o pessoal fixou a resolucao em 480 por 320 e variou so a
+   qualidade da compressao JPEG, de 0 (qualidade maxima) ate 63
+   (qualidade minima)."
+
+- "Olha o salto: qualidade 0 da 39 mil bytes. Mudou pra 10, caiu
+   pra 8 mil. Cinco vezes menor."
+
+- "Dai pra frente, o ganho diminui. De 10 pra 20 cai um pouco. De
+   30 pra 63 quase nao muda."
+
+- Apontar pro grafico de linha:
+  "A curva mostra isso bem: tem um penhasco no comeco, e depois ela
+   estabiliza. Ou seja, vale muito a pena passar de 0 pra 10. Mas
+   nao vale a pena passar de 30 pra 63, porque a foto vai ficar
+   feia e voce quase nao ganha tamanho."
+
+Transicao: "Bom, comprimimos. Quanto tempo demora pra mandar?"
+
+------------------------------------------------------------------------
+ SLIDE 11 - CALCULO DO TEMPO                               ~60 segundos
+------------------------------------------------------------------------
+[Vitor fala]
+
+- "Cada troca de quadro - mandar o pedaco e esperar o ACK - leva
+   mais ou menos 2 segundos. Isso por causa do Stop and Wait."
+
+- Apontar pra formula:
+  "A formula eh simples: tempo = 2 vezes o teto de
+   (tamanho_da_imagem dividido por 227)."
+
+- "Exemplo real: a gente comprimiu uma imagem pra 6.810 bytes.
+   Divide por 227 da 30 fragmentos. 30 vezes 2 segundos da 60
+   segundos. Um minuto pra mandar uma foto inteira."
+
+- "Eh muito? Pra streaming sim, eh impossivel. Mas pensa: se voce
+   tem uma camera no meio de uma fazenda monitorando o galpao, uma
+   foto por minuto eh otimo. Vigilancia rural, contagem de animais,
+   inspecao periodica - tudo cabe nesse regime."
+
+Transicao: "Pra fechar, o que da pra concluir disso tudo?"
+
+------------------------------------------------------------------------
+ SLIDE 12 - CONCLUSAO                                      ~50 segundos
+------------------------------------------------------------------------
+[Fellipe fala]
+
+- "Primeira conclusao: sim, da pra mandar imagens por LoRa. A
+   limitacao de 231 bytes nao eh barreira definitiva se voce souber
+   fragmentar."
+
+- "Segunda: o segredo eh combinar tres coisas - fragmentacao
+   inteligente, compressao JPEG bem agressiva, e um controle de
+   fluxo confiavel tipo Stop and Wait."
+
+- "Terceira: isso abre porta pra aplicacoes IoT que antes pareciam
+   impossiveis em rede LPWAN."
+
+- "E o que vem depois? O artigo aponta tres caminhos:"
+  - Criar uma biblioteca generica pra funcionar em outros chips
+    LoRa, nao so o LoRaMESH.
+  - Mandar outros tipos de binario - audio curto, firmware OTA
+    (update remoto de dispositivo).
+  - Otimizar o tempo, talvez trocando Stop and Wait por uma
+    janela deslizante - mais complexo, mas mais rapido.
+
+Transicao: "Eh isso. Obrigado, pessoal. Perguntas?"
+
+------------------------------------------------------------------------
+ SLIDE 13 - PERGUNTAS                                  abertura QnA
+------------------------------------------------------------------------
+[Fellipe + Vitor falam juntos]
+
+- "Obrigado pela atencao."
+- "Alguma pergunta? Pode mandar."
+
+========================================================================
+ TEMPO TOTAL ESTIMADO
+========================================================================
+30 + 60 + 60 + 75 + 60 + 75 + 70 + 75 + 60 + 60 + 60 + 50 = ~735s
+= aproximadamente 12 minutos e 15 segundos (dentro da janela 10-15min)
+
+Se estiver atrasado: cortar exemplos nos slides 5 e 8.
+Se estiver adiantado: alongar a explicacao do Stop and Wait (slide 6)
+                     e do exemplo pratico (slide 11).
+
+========================================================================
+ POSSIVEIS PERGUNTAS DA TURMA (com respostas curtas)
+========================================================================
+
+P: "Por que 231 bytes especificamente? Eh limite fisico?"
+R: Eh limite definido pelo padrao LoRaWAN no Brasil, levando em conta
+   o spreading factor e a janela de tempo no ar permitida pela Anatel.
+   Quanto maior o SF (alcance), menor o payload util.
+
+P: "Da pra usar LoRa pra mandar video?"
+R: Na pratica, nao. Mesmo a 1 minuto por foto, video seria
+   inviavel. LoRa eh pra dados pequenos e esporadicos.
+
+P: "Stop and Wait nao eh lento? Por que nao usar algo mais
+    moderno tipo TCP?"
+R: TCP precisaria de canal full-duplex e mais memoria. Em IoT
+   embarcado e half-duplex, Stop and Wait eh mais simples,
+   confiavel e leve.
+
+P: "Qual a diferenca entre LoRa e LoRaWAN?"
+R: LoRa eh a camada fisica (o sinal de radio). LoRaWAN eh o
+   protocolo de camada MAC/rede que roda em cima. Eh tipo Wi-Fi
+   versus TCP/IP: LoRa eh o radio, LoRaWAN eh a logica de rede.
+
+P: "Por que JPEG e nao PNG?"
+R: JPEG comprime melhor para fotos reais (com gradiente). PNG eh
+   melhor pra graficos com cores solidas. Pra camera, JPEG vence.
+
+P: "Quanto custa montar isso?"
+R: ESP32 ~R$50, ESP32-CAM ~R$80, LoRaMESH ~R$200. Daria pra montar
+   um par transmissor-receptor por menos de R$500.
+
+P: "Tem alcance de 15 km mesmo na cidade?"
+R: Nao, na cidade cai bem - varios obstaculos, interferencia. Em
+   area urbana fica mais na faixa de 2 a 5 km. Os 15 km sao em
+   campo aberto.
+
+P: "Por que polinomio A001 no CRC?"
+R: Eh o polinomio padrao do CRC-16 modbus, amplamente usado em
+   protocolos industriais. Foi escolhido pela compatibilidade com
+   bibliotecas existentes.
+
+P: "O canal half-duplex eh limitacao do LoRa ou da implementacao?"
+R: Eh do LoRa. O radio do modulo opera so como TX ou RX por vez.
+
+P: "Por que nao mandar a imagem ja em base64 pra evitar binario?"
+R: Base64 aumenta o tamanho em ~33%. Em LoRa, onde cada byte custa,
+   binario puro vence sempre.
+
+========================================================================
+ PALAVRAS-CHAVE PRA SABER EXPLICAR
+========================================================================
+- LoRa, LoRaWAN, LPWAN
+- Chirp Spread Spectrum (CSS)
+- Payload, fragmento, ACK, timeout
+- CRC, polinomio
+- Stop and Wait, half-duplex, full-duplex
+- Spreading Factor, Coding Rate
+- IoT, camadas (percepcao, comunicacao, aplicacao)
+- ESP32, ESP32-CAM, LoRaMESH, Anatel
+- JPEG, qualidade vs tamanho, resolucao
+
+========================================================================
+ ULTIMAS DICAS
+========================================================================
+- Ensaiar pelo menos 2 vezes antes da apresentacao real.
+- Levar agua. Boca seca atrapalha demais.
+- Se algo der errado (slide nao mudar, navegador travar), respira
+  e diz "deixa eu so reabrir aqui". A turma nao liga.
+- Olhar pro professor as vezes, pra mostrar que voces estao
+  conectados com o que ele ensinou.
+- Terminar pontualmente. Atraso passa imagem de despreparo.
+
+Bons estudos e boa apresentacao!
